@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function phone() { return request.auth.token.phone_number; }
+    // The single master login. setup.js writes the number here.
+    function isMaster() { return signedIn() && phone() == '+919135182889'; }
+    function staffPath() { return /databases/$(database)/documents/staff/$(phone()); }
+    function covers(area) {
+      return signedIn() && exists(staffPath()) && get(staffPath()).data.active == true
+        && area in get(staffPath()).data.areas;
+    }
+    function isStaffFor(d) { return isMaster() || covers(d.areaId); }
+    function isSeller(d) { return signedIn() && d.source == 'owner' && d.createdBy == request.auth.uid; }
+
+    function shapeOk(d, col) {
+      return d.db == col && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.areaId is string && d.price is number && d.price >= 0
+        && d.loc.lat is number && d.loc.lng is number
+        && d.loc.lat > 24.2 && d.loc.lat < 27.6 && d.loc.lng > 83.2 && d.loc.lng < 88.4   // inside Bihar
+        && d.status in ['pending', 'verified', 'returned']
+        && d.market in ['available', 'hold', 'sold']
+        && d.cover.size() < 60000;
+    }
+
+    // Only the master can mark location or papers verified. When others edit, papers go back
+    // for checking, and location too unless the pin has not moved.
+    function newUnmarked(d) { return d.locOk == null && d.papersOk == null; }
+    function editUnmarked(d, old) {
+      return d.papersOk == null && (d.locOk == null
+        || (d.locOk == old.locOk && d.loc.lat == old.loc.lat && d.loc.lng == old.loc.lng));
+    }
+
+    // The two property databases
+    match /{col}/{id} {
+      function known() { return col in ['land', 'homes']; }
+      function parent() { return get(/databases/$(database)/documents/$(col)/$(id)).data; }
+      function parentAfter() { return getAfter(/databases/$(database)/documents/$(col)/$(id)).data; }
+
+      // Public sees verified property only
+      allow read: if known() && (resource.data.status == 'verified' || isMaster()
+        || (signedIn() && resource.data.createdBy == request.auth.uid)
+        || covers(resource.data.areaId));
+
+      allow create: if known() && signedIn() && shapeOk(request.resource.data, col)
+        && request.resource.data.createdBy == request.auth.uid
+        && (isMaster() || (request.resource.data.status == 'pending' && newUnmarked(request.resource.data)
+          && (covers(request.resource.data.areaId) || request.resource.data.source == 'owner')));
+
+      // Any change by an executive or seller sends the property back to 'pending'.
+      // The one exception: staff may change only the sale status.
+      allow update: if known() && shapeOk(request.resource.data, col)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.source == resource.data.source
+        && (isMaster()
+          || (covers(resource.data.areaId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['market', 'updatedAt']))
+          || (request.resource.data.status == 'pending' && editUnmarked(request.resource.data, resource.data)
+            && ((covers(resource.data.areaId) && covers(request.resource.data.areaId)) || isSeller(resource.data))));
+
+      allow delete: if known() && isMaster();
+
+      match /photos/{p} {
+        allow read: if known() && (parent().status == 'verified' || isStaffFor(parent()) || isSeller(parent()));
+        allow create, update: if known() && request.resource.data.data.size() < 400000
+          && (isMaster() || (parentAfter().status == 'pending' && (covers(parentAfter().areaId) || isSeller(parentAfter()))));
+        allow delete: if known() && (isMaster()
+          || (parentAfter().status == 'pending' && (covers(parentAfter().areaId) || isSeller(parentAfter()))));
+      }
+
+      // Owner's name, phone and papers: never public
+      match /private/{doc} {
+        allow read: if known() && (isStaffFor(parent()) || (isSeller(parent()) && !(doc in ['review', 'sale'])));
+        allow create, update: if known() && (isMaster()
+          || (doc == 'sale' && covers(parentAfter().areaId))
+          || (!(doc in ['review', 'sale']) && parentAfter().status == 'pending'
+              && (covers(parentAfter().areaId) || isSeller(parentAfter()))));
+        allow delete: if known() && (isMaster()
+          || (!(doc in ['review', 'sale']) && parentAfter().status == 'pending'
+              && (covers(parentAfter().areaId) || isSeller(parentAfter()))));
+      }
+    }
+
+    match /buyers/{id} {
+      allow read: if isMaster() || covers(resource.data.areaId);
+      allow create: if isMaster() || covers(request.resource.data.areaId)
+        || (request.resource.data.source == 'web' && request.resource.data.stage == 'New'
+          && request.resource.data.keys().hasOnly(['id', 'name', 'phone', 'want', 'areaId', 'budget', 'minSqft', 'note', 'stage', 'source', 'listingId', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.phone is string && request.resource.data.phone.size() == 10
+          && request.resource.data.note is string && request.resource.data.note.size() <= 500);
+      allow update: if isMaster() || (covers(resource.data.areaId) && covers(request.resource.data.areaId));
+      allow delete: if isMaster();
+    }
+
+    match /staff/{number} {
+      allow read: if isMaster() || (signedIn() && phone() == number);
+      allow write: if isMaster();
+    }
+
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isMaster();
+    }
+  }
+}

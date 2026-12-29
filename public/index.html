@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Jamin Ghar</title>
+<meta name="claude:search" content="Jamin Ghar (जमीन घर), in Hindi and English. Real estate sale and purchase app for land and homes in Patna district. Staff log in with mobile number and OTP, add plots, flats and bungalows from a GPS or shared location, the master verifies location and papers separately, and only verified property shows on an area-wise map. White map screen with a black top bar, brown land pins and blue home pins. Property listing map, land CRM.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14191f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top"></header>
+<div id="demo" hidden></div>
+<div id="split">
+  <section id="panel" aria-live="polite"><p class="pad">Loading…</p></section>
+  <div id="mapbox"><div id="map" role="application" aria-label="Property map"></div>
+    <div id="key"><span class="k land">Land</span><span class="k homes">Homes</span><span class="k wait" id="keywait">Not verified</span></div>
+  </div>
+</div>
+<main id="page" hidden></main>
+<nav id="tabs"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<div id="captcha"></div>
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/areas.js"></script>
+<script src="vendor/leaflet.js"></script>
+<script src="js/map.js"></script>
+<script src="js/hindi.js"></script>
+<script src="js/fields.js"></script>
+<script src="js/store-live.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
